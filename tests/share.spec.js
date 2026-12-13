@@ -177,3 +177,32 @@ test('does not upload or copy a stale draft while the share module is pending', 
   await page.goto(link);
   await expect(input).toHaveValue('共有したい本文');
 });
+
+test('editing a draft frees the copy button even when a previous clipboard write stalls', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.pendingWrites = [];
+    navigator.clipboard.write = async ([item]) => {
+      await item.getType('text/plain');
+      await new Promise(resolve => window.pendingWrites.push(resolve));
+    };
+  });
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const share = page.getByRole('button', { name: 'リンクをコピー' });
+  await input.fill('first draft');
+  await share.click();
+  await page.waitForFunction(() => window.pendingWrites.length === 1);
+  await expect(share).toBeDisabled();
+
+  await input.fill('revised draft');
+  await expect(share).toBeEnabled();
+  await share.click();
+  await page.waitForFunction(() => window.pendingWrites.length === 2);
+  await page.evaluate(() => window.pendingWrites[0]());
+  await expect(share).toBeDisabled();
+  await expect(page.getByRole('status')).toBeEmpty();
+
+  await page.evaluate(() => window.pendingWrites[1]());
+  await expect(share).toBeEnabled();
+  await expect(page.getByRole('status')).toHaveText('リンクをコピーしました（7日間有効）');
+});
