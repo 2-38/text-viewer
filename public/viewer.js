@@ -11,6 +11,8 @@ let shareRequest;
 function invalidateShare() {
   shareRequest?.abort();
   shareRequest = undefined;
+  // A pending clipboard prompt may outlive the draft it belongs to.
+  copyLink.disabled = false;
   return ++revision;
 }
 
@@ -53,8 +55,8 @@ async function copyToClipboard(url, attempt) {
 
 copyLink.addEventListener('click', async () => {
   if (copyLink.disabled) return;
-  copyLink.disabled = true;
   const attempt = invalidateShare();
+  copyLink.disabled = true;
   const request = new AbortController();
   shareRequest = request;
   const url = createShareLink(editor.value, request.signal);
@@ -76,8 +78,10 @@ copyLink.addEventListener('click', async () => {
       : '共有リンクを作れませんでした');
   } finally {
     await writing;
-    if (shareRequest === request) shareRequest = undefined;
-    copyLink.disabled = false;
+    if (shareRequest === request) {
+      shareRequest = undefined;
+      copyLink.disabled = false;
+    }
   }
 });
 
