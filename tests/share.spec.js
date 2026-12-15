@@ -206,3 +206,23 @@ test('editing a draft frees the copy button even when a previous clipboard write
   await expect(share).toBeEnabled();
   await expect(page.getByRole('status')).toHaveText('リンクをコピーしました（7日間有効）');
 });
+
+test('clipboard denial selects a manual link and editing removes it', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.write = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+  });
+  await page.goto('/?source=fixture');
+  const input = page.locator('#text');
+  const link = page.locator('#share-link');
+  await input.fill('draft for manual copy');
+  await page.locator('#copy-link').click();
+  await expect(link).toBeFocused();
+  const address = new URL(await link.inputValue());
+  expect(address.search).toBe('');
+  expect(address.hash).toMatch(/^#s1=[A-Za-z0-9_-]{27}$/);
+  expect(await link.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(address.href);
+  await input.fill('new draft');
+  await expect(link).toBeHidden();
+  await expect(link).toHaveValue('');
+  await expect(page.getByRole('status')).toBeEmpty();
+});
