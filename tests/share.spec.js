@@ -226,3 +226,13 @@ test('clipboard denial selects a manual link and editing removes it', async ({ p
   await expect(link).toHaveValue('');
   await expect(page.getByRole('status')).toBeEmpty();
 });
+
+test('a whitespace-only draft stays shareable until every character is removed', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const share = page.getByRole('button', { name: 'リンクをコピー' });
+  await input.fill('  \n\t');
+  await expect(share).toBeVisible();
+  await input.fill('');
+  await expect(share).toBeHidden();
+});
