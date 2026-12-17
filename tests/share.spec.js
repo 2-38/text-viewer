@@ -236,3 +236,47 @@ test('a whitespace-only draft stays shareable until every character is removed',
   await input.fill('');
   await expect(share).toBeHidden();
 });
+
+test('share API enforces origin, media type, body length, method, and timestamp guards', async ({ request, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  const id = shareId(randomBytes(16));
+  const payload = randomBytes(48);
+
+  const missingOrigin = await request.post(`/api/share/${id}`, {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: payload,
+  });
+  expect(missingOrigin.status()).toBe(403);
+  expect(missingOrigin.headers()['cache-control']).toBe('no-store');
+  expect(missingOrigin.headers()['x-content-type-options']).toBe('nosniff');
+
+  const wrongType = await request.post(`/api/share/${id}`, {
+    headers: { Origin: origin, 'Content-Type': 'text/plain' },
+    data: payload,
+  });
+  expect(wrongType.status()).toBe(415);
+
+  const tooShort = await request.post(`/api/share/${id}`, {
+    headers: { Origin: origin, 'Content-Type': 'application/octet-stream' },
+    data: randomBytes(29),
+  });
+  expect(tooShort.status()).toBe(400);
+
+  const wrongMethod = await request.put(`/api/share/${id}`, {
+    headers: { Origin: origin, 'Content-Type': 'application/octet-stream' },
+    data: payload,
+  });
+  expect(wrongMethod.status()).toBe(405);
+  expect(wrongMethod.headers().allow).toBe('POST');
+
+  const futureTs = Math.floor(Date.now() / 1000) + 3600;
+  const futureGet = await request.get(`/api/share/${futureTs}/${id}`);
+  expect(futureGet.status()).toBe(404);
+
+  const wrongDownloadMethod = await request.post(`/api/share/${futureTs}/${id}`);
+  expect(wrongDownloadMethod.status()).toBe(405);
+  expect(wrongDownloadMethod.headers().allow).toBe('GET');
+
+  const invalidPath = await request.get('/api/share/not-a-valid-id');
+  expect(invalidPath.status()).toBe(404);
+});
