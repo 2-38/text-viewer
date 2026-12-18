@@ -63,23 +63,27 @@ test('pastes from the page, opens at the top, and supports native Undo and typin
   await expect(input).toHaveValue(source);
 });
 
-test('undo and redo restore a selection replaced across emoji and line breaks', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/');
-  const input = page.getByRole('textbox');
-  const prefix = '最初👩‍💻';
-  const selected = '\n途中の行\n';
-  const original = prefix + selected + '最後';
-  await input.fill(original);
-  await input.evaluate((el, [start, end]) => el.setSelectionRange(start, end),
-    [prefix.length, prefix.length + selected.length]);
-  await page.evaluate(() => navigator.clipboard.writeText('🍀'));
-  await input.press('ControlOrMeta+V');
-  await expect(input).toHaveValue(prefix + '🍀最後');
-  await input.press('ControlOrMeta+Z');
-  await expect(input).toHaveValue(original);
-  await input.press('ControlOrMeta+Shift+Z');
-  await expect(input).toHaveValue(prefix + '🍀最後');
+test.describe('native clipboard history', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Native clipboard permissions are granted in Chromium.');
+
+  test('undo and redo restore a selection replaced across emoji and line breaks', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    const input = page.getByRole('textbox');
+    const prefix = '最初👩‍💻';
+    const selected = '\n途中の行\n';
+    const original = prefix + selected + '最後';
+    await input.fill(original);
+    await input.evaluate((el, [start, end]) => el.setSelectionRange(start, end),
+      [prefix.length, prefix.length + selected.length]);
+    await page.evaluate(() => navigator.clipboard.writeText('🍀'));
+    await input.press('ControlOrMeta+V');
+    await expect(input).toHaveValue(prefix + '🍀最後');
+    await input.press('ControlOrMeta+Z');
+    await expect(input).toHaveValue(original);
+    await input.press('ControlOrMeta+Shift+Z');
+    await expect(input).toHaveValue(prefix + '🍀最後');
+  });
 });
 
 test('forgets edits in a new tab, after reload and after history traversal', async ({ page, context, browserName }) => {
