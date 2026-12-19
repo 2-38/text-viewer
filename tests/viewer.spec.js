@@ -140,3 +140,20 @@ test('forgets edits in a new tab, after reload and after history traversal', asy
   await input.press('ControlOrMeta+Z');
   await expect(input).toHaveValue('');
 });
+
+test('editing after a broken share clears the error and resets sharing when emptied', async ({ page }) => {
+  await page.goto('/#s1=invalid');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const status = page.getByRole('status');
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+  await expect(status).toHaveText('共有リンクを開けませんでした');
+  await expect(copy).toBeHidden();
+  await expect(input).toHaveValue('');
+
+  await input.fill('新しい文章');
+  await expect(status).toBeEmpty();
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeVisible();
+  await input.fill('');
+  await expect(page.locator('#share')).toBeHidden();
+});
