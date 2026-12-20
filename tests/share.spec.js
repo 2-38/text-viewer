@@ -321,7 +321,7 @@ test('reports size-limit (413) and rate-limit (429) responses clearly when creat
   });
   await page.goto(`/?rate-limit#s1=${shareToken(issuedAt, key)}`);
   await expect(input).toHaveValue('');
-  await expect(status).toHaveText('アクセスが集中しています。少し待ってからもう一度お試しください');
+  await expect(status).toHaveText('アクセスが集中しています。少し待ってから、元の共有リンクを開き直してください');
   await expect(page).toHaveURL(url => !url.hash);
   await page.unroute('**/api/share/*/*');
 });

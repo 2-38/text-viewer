@@ -116,7 +116,7 @@ async function openShareLink() {
     updateShare(codec && error instanceof codec.ShareNotFoundError
       ? '共有リンクの有効期限が切れたか、見つかりません'
       : codec && error instanceof codec.ShareRateLimitError
-        ? 'アクセスが集中しています。少し待ってからもう一度お試しください'
+        ? 'アクセスが集中しています。少し待ってから、元の共有リンクを開き直してください'
         : '共有リンクを開けませんでした');
   } finally {
     if (shareRequest === request) shareRequest = undefined;
