@@ -75,7 +75,9 @@ copyLink.addEventListener('click', async () => {
     if (attempt !== revision) return;
     updateShare(error instanceof RangeError
       ? '文章が長いため、共有リンクを作れませんでした'
-      : '共有リンクを作れませんでした');
+      : error instanceof Error && error.name === 'ShareRateLimitError'
+        ? 'アクセスが集中しています。少し待ってからもう一度お試しください'
+        : '共有リンクを作れませんでした');
   } finally {
     await writing;
     if (shareRequest === request) {
@@ -113,7 +115,9 @@ async function openShareLink() {
     if (attempt !== revision) return;
     updateShare(codec && error instanceof codec.ShareNotFoundError
       ? '共有リンクの有効期限が切れたか、見つかりません'
-      : '共有リンクを開けませんでした');
+      : codec && error instanceof codec.ShareRateLimitError
+        ? 'アクセスが集中しています。少し待ってから、元の共有リンクを開き直してください'
+        : '共有リンクを開けませんでした');
   } finally {
     if (shareRequest === request) shareRequest = undefined;
   }

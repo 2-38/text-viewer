@@ -5,6 +5,7 @@ const envelopeType = 'application/octet-stream';
 const minBodyBytes = 30;
 const maxBodyBytes = 2 * 1024 * 1024 + 2048;
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000;
+const rateLimitWindowSeconds = 60;
 
 function apiResponse(status, body = null, headers = {}) {
   return new Response(body, {
@@ -101,7 +102,7 @@ export default {
     try {
       const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
       const { success } = await env.SHARE_RATE_LIMIT.limit({ key: `${method}:${ip}` });
-      if (!success) return apiResponse(429);
+      if (!success) return apiResponse(429, null, { 'Retry-After': String(rateLimitWindowSeconds) });
 
       if (method === 'GET') {
         const body = await env.SHARES.getByName(`${timestamp}/${id}`).read();

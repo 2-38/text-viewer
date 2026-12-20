@@ -280,3 +280,48 @@ test('share API enforces origin, media type, body length, method, and timestamp 
   const invalidPath = await request.get('/api/share/not-a-valid-id');
   expect(invalidPath.status()).toBe(404);
 });
+
+test('reports size-limit (413) and rate-limit (429) responses clearly when creating or opening shares', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const share = page.getByRole('button', { name: 'リンクをコピー' });
+  const status = page.getByRole('status');
+
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 413 });
+      return;
+    }
+    await route.continue();
+  });
+  await input.fill('サーバー上限超過の確認');
+  await share.click();
+  await expect(status).toHaveText('文章が長いため、共有リンクを作れませんでした');
+  await page.unroute('**/api/share/*');
+
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 429, headers: { 'Retry-After': '60' } });
+      return;
+    }
+    await route.continue();
+  });
+  await share.click();
+  await expect(status).toHaveText('アクセスが集中しています。少し待ってからもう一度お試しください');
+  await page.unroute('**/api/share/*');
+
+  const key = randomBytes(16);
+  const issuedAt = Math.floor(Date.now() / 1000);
+  await page.route('**/api/share/*/*', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ status: 429, headers: { 'Retry-After': '60' } });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(`/?rate-limit#s1=${shareToken(issuedAt, key)}`);
+  await expect(input).toHaveValue('');
+  await expect(status).toHaveText('アクセスが集中しています。少し待ってから、元の共有リンクを開き直してください');
+  await expect(page).toHaveURL(url => !url.hash);
+  await page.unroute('**/api/share/*/*');
+});

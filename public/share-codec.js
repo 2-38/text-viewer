@@ -8,6 +8,12 @@ const ivBytes = 12;
 const tagBits = 128;
 
 export class ShareNotFoundError extends Error {}
+export class ShareRateLimitError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ShareRateLimitError';
+  }
+}
 
 function encodeBase64Url(bytes) {
   let binary = '';
@@ -98,6 +104,8 @@ export async function createShortShare(text, signal) {
     signal,
     redirect: 'error',
   });
+  if (response.status === 413) throw new RangeError('Shared text is too large');
+  if (response.status === 429) throw new ShareRateLimitError('Rate limit exceeded');
   if (response.status !== 201) throw new Error('Could not create share');
   const timestamp = new TextDecoder().decode(await readBoundedBody(response, 10));
   const issuedAt = Number(timestamp);
@@ -133,6 +141,7 @@ export async function openShortShare(token, signal) {
   const id = await shareId(rawKey);
   const response = await fetch(`/api/share/${issuedAt}/${id}`, { signal, cache: 'no-store', redirect: 'error' });
   if (response.status === 404) throw new ShareNotFoundError('Share expired or not found');
+  if (response.status === 429) throw new ShareRateLimitError('Rate limit exceeded');
   if (response.status !== 200) throw new Error('Could not open share');
 
   const wire = await readBoundedBody(response, maxWireBytes);
