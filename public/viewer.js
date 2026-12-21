@@ -56,6 +56,7 @@ async function copyToClipboard(url, attempt) {
 copyLink.addEventListener('click', async () => {
   if (copyLink.disabled) return;
   const attempt = invalidateShare();
+  updateShare();
   copyLink.disabled = true;
   const request = new AbortController();
   shareRequest = request;
@@ -88,10 +89,13 @@ copyLink.addEventListener('click', async () => {
 });
 
 async function openShareLink() {
-  const attempt = invalidateShare();
   const hash = location.hash;
   const prefix = prefixFor(hash);
-  if (!prefix) return;
+  if (!prefix) {
+    invalidateShare();
+    return;
+  }
+  const attempt = clearEditor();
 
   const request = new AbortController();
   shareRequest = request;
@@ -147,12 +151,13 @@ document.addEventListener('paste', (event) => {
 
 // Drop the textarea's native undo history as well as the value.
 function clearEditor() {
-  invalidateShare();
+  const attempt = invalidateShare();
   editor.value = '';
   const blankEditor = editor.cloneNode();
   editor.replaceWith(blankEditor);
   editor = blankEditor;
   updateShare();
+  return attempt;
 }
 
 window.addEventListener('pagehide', clearEditor);

@@ -325,3 +325,65 @@ test('reports size-limit (413) and rate-limit (429) responses clearly when creat
   await expect(page).toHaveURL(url => !url.hash);
   await page.unroute('**/api/share/*/*');
 });
+
+test('opening a share in the same tab clears the previous draft and undo history even on error', async ({ page, browserName }) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+  const status = page.getByRole('status');
+
+  await input.focus();
+  await page.keyboard.insertText('前のタブの下書き');
+  await expect(input).toHaveValue('前のタブの下書き');
+  await expect(copy).toBeVisible();
+
+  await page.evaluate(() => { location.hash = 's1=invalid'; });
+  await expect(status).toHaveText('共有リンクを開けませんでした');
+  await expect(input).toHaveValue('');
+  await expect(copy).toBeHidden();
+
+  if (browserName === 'chromium') {
+    await input.focus();
+    await input.press('ControlOrMeta+Z');
+    await expect(input).toHaveValue('');
+  }
+});
+
+test('retrying share link creation clears any previous error status while the new request is pending', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+  const status = page.getByRole('status');
+
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    await route.continue();
+  });
+  await input.fill('再試行する本文');
+  await copy.click();
+  await expect(status).toHaveText('共有リンクを作れませんでした');
+  await page.unroute('**/api/share/*');
+
+  let releaseRetry;
+  const retryPaused = new Promise(resolve => { releaseRetry = resolve; });
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      await retryPaused;
+      await route.continue();
+      return;
+    }
+    await route.continue();
+  });
+  try {
+    await copy.click();
+    await expect(copy).toBeDisabled();
+    await expect(status).toBeEmpty();
+  } finally {
+    releaseRetry();
+  }
+  await expect(copy).toBeEnabled();
+  await page.unroute('**/api/share/*');
+});
