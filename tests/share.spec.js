@@ -387,3 +387,51 @@ test('retrying share link creation clears any previous error status while the ne
   await expect(copy).toBeEnabled();
   await page.unroute('**/api/share/*');
 });
+
+test('re-enables retry immediately on share failure even while a clipboard permission prompt stalls', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.stalledClipboard = [];
+    let calls = 0;
+    navigator.clipboard.write = async ([item]) => {
+      calls += 1;
+      if (calls === 1) {
+        await new Promise(resolve => window.stalledClipboard.push(resolve));
+        return;
+      }
+      const blob = await item.getType('text/plain');
+      window.retriedLink = await blob.text();
+    };
+  });
+
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+  const status = page.getByRole('status');
+
+  let attempts = 0;
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({ status: 503 });
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await input.fill('クリップボード待機中に失敗した本文');
+  await copy.click();
+  await page.waitForFunction(() => window.stalledClipboard.length === 1);
+  await expect(status).toHaveText('共有リンクを作れませんでした');
+  await expect(copy).toBeEnabled();
+
+  await copy.click();
+  await expect(status).toHaveText('リンクをコピーしました（7日間有効）');
+  expect(await page.evaluate(() => window.retriedLink)).toContain('#s1=');
+
+  await page.evaluate(() => window.stalledClipboard[0]());
+  await expect(copy).toBeEnabled();
+  await expect(status).toHaveText('リンクをコピーしました（7日間有効）');
+  await page.unroute('**/api/share/*');
+});
