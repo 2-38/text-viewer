@@ -80,7 +80,6 @@ copyLink.addEventListener('click', async () => {
         ? 'アクセスが集中しています。少し待ってからもう一度お試しください'
         : '共有リンクを作れませんでした');
   } finally {
-    await writing;
     if (shareRequest === request) {
       shareRequest = undefined;
       copyLink.disabled = false;
