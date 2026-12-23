@@ -435,3 +435,65 @@ test('re-enables retry immediately on share failure even while a clipboard permi
   await expect(status).toHaveText('リンクをコピーしました（7日間有効）');
   await page.unroute('**/api/share/*');
 });
+
+test('keyboard users keep focus on the copy button after sharing succeeds or fails', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native clipboard permissions are granted in Chromium.');
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+  const status = page.getByRole('status');
+
+  let attempts = 0;
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') {
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({ status: 503 });
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await input.fill('キーボードだけで共有する本文');
+  await copy.focus();
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('共有リンクを作れませんでした');
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('リンクをコピーしました（7日間有効）');
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeFocused();
+  await page.unroute('**/api/share/*');
+});
+
+test('does not pull focus back to the copy button after the user moved on while sharing', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native clipboard permissions are granted in Chromium.');
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: '文章', exact: true });
+  const copy = page.getByRole('button', { name: 'リンクをコピー' });
+
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/share/*', async route => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+
+  await input.fill('共有中に入力へ戻る本文');
+  await copy.focus();
+  await page.keyboard.press('Enter');
+  await expect(copy).toBeDisabled();
+  await input.focus();
+  release();
+  await expect(page.getByRole('status')).toHaveText('リンクをコピーしました（7日間有効）');
+  await expect(copy).toBeEnabled();
+  await expect(input).toBeFocused();
+  await page.unroute('**/api/share/*');
+});
