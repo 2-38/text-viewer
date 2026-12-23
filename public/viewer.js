@@ -56,6 +56,8 @@ async function copyToClipboard(url, attempt) {
 copyLink.addEventListener('click', async () => {
   if (copyLink.disabled) return;
   const attempt = invalidateShare();
+  // Disabling a focused button drops focus to the page, so remember to give it back.
+  const hadFocus = document.activeElement === copyLink;
   updateShare();
   copyLink.disabled = true;
   const request = new AbortController();
@@ -83,6 +85,7 @@ copyLink.addEventListener('click', async () => {
     if (shareRequest === request) {
       shareRequest = undefined;
       copyLink.disabled = false;
+      if (hadFocus && document.activeElement === document.body) copyLink.focus({ preventScroll: true });
     }
   }
 });
